@@ -42,26 +42,24 @@ fn workload_bin() -> &'static str {
 
 /// `CARGO_BIN_EXE_*` only covers binaries in *this* package, and
 /// `queso-node` lives in `queso-net`, so it is resolved at run time --
-/// the same approach, and the same reason, as `queso-soak`'s harness.
+/// the same approach, and the same reason, as `queso-soak`'s harness
+/// (whose `find_node_bin` says why this searches upward).
 fn node_bin() -> std::path::PathBuf {
     if let Ok(explicit) = std::env::var("QUESO_NODE_BIN") {
         return std::path::PathBuf::from(explicit);
     }
     let exe = std::env::current_exe().expect("this test executable's own path");
-    let dir = exe.parent().expect("test executable has a parent");
-    let profile_dir = if dir.ends_with("deps") {
-        dir.parent().expect("deps has a parent")
-    } else {
-        dir
-    };
-    let candidate = profile_dir.join("queso-node");
-    assert!(
-        candidate.exists(),
-        "queso-node binary not found at {}. Build it first \
-         (`cargo build --all`), or point QUESO_NODE_BIN at it.",
-        candidate.display()
-    );
-    candidate
+    exe.ancestors()
+        .skip(1)
+        .map(|dir| dir.join("queso-node"))
+        .find(|candidate| candidate.is_file())
+        .unwrap_or_else(|| {
+            panic!(
+                "queso-node binary not found in any directory above {}. Build it first \
+                 (`cargo build --all`), or point QUESO_NODE_BIN at it.",
+                exe.display()
+            )
+        })
 }
 
 fn host(i: usize) -> String {

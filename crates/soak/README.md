@@ -182,7 +182,8 @@ allocating nine ephemeral ports per scenario. The `#[ignore]`s stay, on the
 honest grounds above rather than the ones originally given.
 
 The `queso-node` binary is located at run time: `QUESO_NODE_BIN` if set,
-otherwise alongside the test executable (`<target>/<profile>/queso-node`).
+otherwise the nearest `queso-node` above the running executable (Cargo puts
+it at `<target>/<profile>/queso-node`).
 `cargo test -p queso-soak` on its own does not build it — the crate depends
 on `queso-net`'s *library* — so build first, or the tests panic with that
 instruction.
