@@ -655,8 +655,8 @@ impl ProcCluster {
         if let Some(every) = self.chain_checkpoints {
             cmd.arg("--chain-checkpoints").arg(every.to_string());
         }
-        for j in 0..self.n {
-            cmd.arg("--peer").arg(format!("{j}={}", self.peer_addrs[j]));
+        for (j, addr) in self.peer_addrs.iter().enumerate() {
+            cmd.arg("--peer").arg(format!("{j}={addr}"));
         }
         // Quiet by default -- these tests assert on the client protocol's
         // observable behavior, not log output; pass through `RUST_LOG` if a

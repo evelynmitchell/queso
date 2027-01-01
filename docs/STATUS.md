@@ -224,7 +224,7 @@ runbook in `docs/deploy-flyio.md`. (Actual multi-region deploys need the owner's
 | Real transport | Multi-process cluster tests, TLS, majority-reboot durability, in-transport nemesis | Moderate — scripted scenarios, not sustained soak |
 | Real-process conformance | CoB observers vs. real `queso-node` processes under socket-level partition/crash/latency (`crates/soak`) | Moderate — the real I/O layer is now checked, but only over short scripted faults |
 | Review | Independent fresh-env review per PR | High — found real bugs |
-| CI | fmt + clippy `-D warnings` + build + test on stable, per PR | Good baseline |
+| CI | Per PR: fmt, clippy and rustdoc gates, build, test, falsifier replay, abstract TLC, real-process suite. Scheduled jobs: see §4c | Good baseline |
 
 **Known verification gaps:**
 - **The sim↔real gap (Phase 9 / #54) — partly closed.** DST verifies the consensus *logic*
@@ -344,7 +344,7 @@ dynamic reconfiguration/membership change, general-purpose DB features.
 Much improved: the top-level `README.md` rewrite (#52) closed the largest gap, and the
 deployment runbook, comparison writeup, and licensing all landed.
 
-**Remaining gaps:**
+**Remaining gaps** (last verified against the tree 2027-01-01):
 - **Architecture doc** — one page tying the nine crates + specs together with a
   diagram (submitter → proposer/recorder → log → KV; where the sim/real seam is).
   *Partly closed:* `README.md` now carries a mermaid block diagram of all nine
@@ -352,11 +352,14 @@ deployment runbook, comparison writeup, and licensing all landed.
   implementations, the seam, and `spec/`. Still missing: the request-path view
   (submitter → proposer/recorder → log → KV), and a standalone architecture page
   rather than a README section.
-- **Published API docs** (`cargo doc`) — not built or hosted anywhere.
 - **Client guide** — the client library exists; there's no user-facing guide to it.
 - **`CONTRIBUTING.md`, `CHANGELOG.md`, ADRs** — none.
 
 **Closed since this snapshot:**
+- **Published API docs** (#80) — `.github/workflows/pages.yml` runs on each push to
+  `main`: it builds `cargo doc --workspace --no-deps` and deploys it to GitHub Pages
+  under `/api/`, beside an mdbook render of `docs/` under `/book/`. Rustdoc warnings
+  are gated in `ci.yml` (#79).
 - **Conformance matrix** — [`conformance-matrix.md`](conformance-matrix.md) maps
   each property (P1–P17, N1–N6, D1–D11) to its verifying test(s)/model *and* to
   the evidence class that artifact provides. Its §6 records what building it
@@ -384,17 +387,28 @@ deployment runbook, comparison writeup, and licensing all landed.
 
 ### 4c. CI/CD
 
-Unchanged since the last snapshot — this is now the least-advanced area relative to the
-code it guards.
+*Last verified against the tree 2027-01-01.*
 
-**Have (`.github/workflows/ci.yml`, per PR):** `cargo fmt --check`, `cargo clippy
---all-targets -D warnings`, `cargo build --all`, `cargo test --all` on stable. One job,
-no schedule.
+**Have, per PR and on push to `main` (`.github/workflows/ci.yml`, stable Rust), three
+jobs:**
+- *fmt, clippy, test* — `cargo fmt --check`, `cargo clippy --all-targets -D warnings`,
+  `cargo doc` with warnings denied, `cargo build --all`, `cargo test --all`, and the
+  falsifier anchor check and replay (#128).
+- *TLC: abstract model* — model-checks `spec/QuePaxaAbstract.tla` and asserts the
+  recorded state counts (#78).
+- *real-process suite* — the `--ignored` real-process tests, including the bounded soak.
+
+**Have, scheduled daily:**
+- `falsifiers-nightly.yml` — replays the registered falsifier mutations.
+- `tlc-nightly.yml` — model-checks `spec/QuePaxaConcrete.tla` and asserts the recorded
+  state counts (#78).
+- `nightly-soak.yml` — the long real-process soak, described below.
+
+**These three schedules are not currently running.** GitHub reported all three as
+`disabled_inactivity` on 2027-01-01, after each had passed that morning. Until someone
+re-enables them in the Actions tab, no scheduled check covers `main`.
 
 **CI gaps:**
-- **Formal checks not in CI.** The TLA+ models are run by hand. Add a scheduled/nightly
-  job (the concrete model is ~13 min — too slow per-PR; run the abstract one per-PR, the
-  concrete nightly).
 - **No nightly DST soak** — the testing plan calls for per-PR bounded + nightly
   large-seed corpus + minimized-seed regression capture. Only the bounded portion exists.
 - ~~**No long-running real-cluster fault soak**~~ — landed with 9.2 slice 3 (bounded 20s
@@ -446,10 +460,10 @@ no schedule.
    seam plus `tests/durability_faults.rs`. Every test there was verified by mutation —
    disabling the boot-time reload fails three of the four, and swallowing the persist
    error fails the fourth.
-4. **CI/CD catch-up (cheap, independent):** nightly TLA+ + DST soak, `cargo audit`/`deny`,
+4. **CI/CD catch-up (cheap, independent):** nightly DST soak, `cargo audit`/`deny`,
    coverage; then an image build and a release pipeline.
-5. **Docs:** the property→test **conformance matrix**, an architecture diagram, published
-   `cargo doc`, `CONTRIBUTING`/`CHANGELOG`.
+5. **Docs:** the request-path view and a standalone architecture page, a client guide,
+   `CONTRIBUTING`/`CHANGELOG`/ADRs.
 6. **Functional depth, if the project pushes further:** log compaction, auto-tuning over
    the real transport, pipelining, flow control.
 

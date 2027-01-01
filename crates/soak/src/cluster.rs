@@ -145,9 +145,8 @@ const MAX_INFLIGHT_SUBMISSIONS: u64 = 256;
 ///
 /// 1. `QUESO_NODE_BIN`, if set -- the explicit override, and what a soak
 ///    run against a release build or a container image should use.
-/// 2. Otherwise, alongside the running test executable: Cargo puts test
-///    binaries in `<target>/<profile>/deps/`, so the sibling binary is at
-///    `<target>/<profile>/queso-node`.
+/// 2. Otherwise, in the nearest directory above the running executable that
+///    holds a `queso-node` file -- see [`find_node_bin`].
 ///
 /// Panics with the fix rather than a confusing spawn error if neither
 /// works: the binary simply has not been built yet.
@@ -156,23 +155,27 @@ fn node_bin() -> PathBuf {
         return PathBuf::from(explicit);
     }
     let exe = std::env::current_exe().expect("read this test executable's own path");
-    let dir = exe
-        .parent()
-        .expect("test executable has a parent directory");
-    let profile_dir = if dir.ends_with("deps") {
-        dir.parent().expect("deps has a parent")
-    } else {
-        dir
-    };
-    let candidate = profile_dir.join("queso-node");
-    assert!(
-        candidate.exists(),
-        "queso-node binary not found at {}. Build it first \
-         (`cargo build -p queso-net --bin queso-node`, which `cargo build --all` \
-         also does), or point QUESO_NODE_BIN at it.",
-        candidate.display()
-    );
-    candidate
+    find_node_bin(&exe).unwrap_or_else(|| {
+        panic!(
+            "queso-node binary not found in any directory above {}. Build it first \
+             (`cargo build -p queso-net --bin queso-node`, which `cargo build --all` \
+             also does), or point QUESO_NODE_BIN at it.",
+            exe.display()
+        )
+    })
+}
+
+/// The `queso-node` file in the nearest ancestor directory of `exe`.
+///
+/// Searches upward rather than assuming a depth because Cargo's layout is
+/// not stable: the binary is at `<target>/<profile>/queso-node`, but test
+/// executables were in `<target>/<profile>/deps/` up to Rust 1.100 and are in
+/// `<target>/<profile>/build/<package>/<hash>/out/` as of 1.101.
+fn find_node_bin(exe: &Path) -> Option<PathBuf> {
+    exe.ancestors()
+        .skip(1)
+        .map(|dir| dir.join("queso-node"))
+        .find(|candidate| candidate.is_file())
 }
 
 fn free_addr() -> SocketAddr {
@@ -642,5 +645,36 @@ pub fn cob_put(client: u32, key: u32, payload_digest: i64) -> Command {
         seq: 0,
         key,
         value: payload_digest,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::find_node_bin;
+
+    /// Both Cargo layouts this harness has met, plus the binary itself
+    /// running from the profile directory (`queso-soak`).
+    #[test]
+    fn node_bin_is_found_from_each_cargo_layout() {
+        let target = tempfile::tempdir().expect("create a scratch target directory");
+        let profile = target.path().join("debug");
+        std::fs::create_dir_all(&profile).expect("create the profile directory");
+        let exes = [
+            "deps/postmortem-0123",
+            "build/queso-soak/0123/out/postmortem-0123",
+            "queso-soak",
+        ];
+        for exe in exes {
+            assert_eq!(find_node_bin(&profile.join(exe)), None, "not built: {exe}");
+        }
+        let node = profile.join("queso-node");
+        std::fs::write(&node, "").expect("write a stand-in binary");
+        for exe in exes {
+            assert_eq!(
+                find_node_bin(&profile.join(exe)),
+                Some(node.clone()),
+                "{exe}"
+            );
+        }
     }
 }
