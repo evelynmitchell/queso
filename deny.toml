@@ -1,0 +1,46 @@
+# Supply-chain policy (issue #131), enforced by .github/workflows/supply-chain.yml.
+# Run it locally with `cargo deny check`.
+
+[graph]
+all-features = true
+
+[advisories]
+unmaintained = "all"
+unsound = "all"
+yanked = "deny"
+# An advisory with no usable fix goes here with a reason and an expiry, so it
+# cannot block dependency PRs indefinitely and cannot be forgotten either:
+# once the date passes, the check fails again and someone has to look.
+# Fix rather than ignore when a patched version exists.
+#
+# `cargo audit` has no ignore list of its own. It fails only on
+# vulnerabilities, and both entries below are "unmaintained" notices. Ignoring
+# an actual vulnerability would need an entry in `.cargo/audit.toml` as well.
+ignore = [
+    { id = "RUSTSEC-2025-0141", expiry = "2027-07-01", reason = "bincode is unmaintained, with no fixed release. It defines queso-net's wire and on-disk formats, so replacing it is a format change, not a version bump." },
+    { id = "RUSTSEC-2025-0134", expiry = "2027-07-01", reason = "rustls-pemfile is unmaintained, with no fixed release. queso-net uses it to load TLS certificates and keys; rustls-pki-types can replace it." },
+]
+
+[licenses]
+# Queso is MIT OR Apache-2.0. These are the permissive licences its
+# dependencies need today; each can be combined with either. A dependency that
+# offers a choice passes if any one option is listed, so copyleft licences
+# stay out of this list. Adding an entry is a decision to review.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+]
+
+[bans]
+# Reported, not enforced: duplicates come from transitive dependencies that
+# this workspace cannot unify on its own.
+multiple-versions = "warn"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

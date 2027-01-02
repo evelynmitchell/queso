@@ -403,10 +403,14 @@ jobs:**
 - `tlc-nightly.yml` — model-checks `spec/QuePaxaConcrete.tla` and asserts the recorded
   state counts (#78).
 - `nightly-soak.yml` — the long real-process soak, described below.
+- `supply-chain.yml` — `cargo audit` and `cargo deny` (#131): advisories, licences and
+  dependency sources, also on PRs that change dependencies. Policy and dated exceptions
+  are in `deny.toml`. Each run first requires the advisory and licence checks to reject
+  a known-bad crate.
 
-**These three schedules are not currently running.** GitHub reported all three as
+**The first three schedules are not currently running.** GitHub reported them as
 `disabled_inactivity` on 2027-01-01, after each had passed that morning. Until someone
-re-enables them in the Actions tab, no scheduled check covers `main`.
+re-enables them in the Actions tab, none of them covers `main`.
 
 **CI gaps:**
 - **No nightly DST soak** — the testing plan calls for per-PR bounded + nightly
@@ -430,7 +434,6 @@ re-enables them in the Actions tab, no scheduled check covers `main`.
   windows when building the expectation. Still missing: automatic *shrinking* of a failing
   schedule, and deterministic replay (see #54).
 - **No coverage reporting**, no MSRV/toolchain matrix.
-- **No supply-chain checks** — `cargo audit`/`cargo deny` for advisories & licenses.
 - **No benchmark regression tracking** — `queso-bench` and `crates/compare` produce
   numbers, but nothing tracks them across commits.
 
@@ -460,8 +463,7 @@ re-enables them in the Actions tab, no scheduled check covers `main`.
    seam plus `tests/durability_faults.rs`. Every test there was verified by mutation —
    disabling the boot-time reload fails three of the four, and swallowing the persist
    error fails the fourth.
-4. **CI/CD catch-up (cheap, independent):** nightly DST soak, `cargo audit`/`deny`,
-   coverage; then an image build and a release pipeline.
+4. **CI/CD catch-up (cheap, independent):** nightly DST soak, coverage; then an image build and a release pipeline.
 5. **Docs:** the request-path view and a standalone architecture page, a client guide,
    `CONTRIBUTING`/`CHANGELOG`/ADRs.
 6. **Functional depth, if the project pushes further:** log compaction, auto-tuning over
