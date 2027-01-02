@@ -1,0 +1,71 @@
+# Advisories, licences and dependency sources (issue #131).
+#
+# Daily because advisories are published independently of pushes here, and on
+# PRs that change dependencies or this policy. Other PRs do not run it, so a
+# newly published advisory cannot turn an unrelated PR red. The policy,
+# including how to ignore an advisory with no fix, is in deny.toml.
+#
+# GitHub disables scheduled workflows in an inactive repository. While that
+# is the case, only dependency PRs are checked.
+#
+# Both tools are pinned release binaries with a sha256 check, as mdbook is in
+# pages.yml. Bump each version and hash together.
+name: Supply chain
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "**/Cargo.toml"
+      - Cargo.lock
+      - deny.toml
+      - .cargo/**
+      - .github/supply-chain/**
+      - .github/workflows/supply-chain.yml
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_DENY_VERSION: 0.22.3
+  CARGO_DENY_SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+  CARGO_AUDIT_VERSION: 0.23.0
+  CARGO_AUDIT_SHA256: 4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811
+
+jobs:
+  supply-chain:
+    name: cargo audit, cargo deny
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install cargo-deny and cargo-audit (pinned)
+        run: |
+          cd "$(mktemp -d)"
+          curl -sSfL -o deny.tar.gz \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          curl -sSfL -o audit.tar.gz \
+            "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv${CARGO_AUDIT_VERSION}/cargo-audit-x86_64-unknown-linux-musl-v${CARGO_AUDIT_VERSION}.tgz"
+          echo "${CARGO_DENY_SHA256}  deny.tar.gz" | sha256sum -c -
+          echo "${CARGO_AUDIT_SHA256}  audit.tar.gz" | sha256sum -c -
+          tar -xzf deny.tar.gz --strip-components=1
+          tar -xzf audit.tar.gz --strip-components=1
+          install cargo-deny cargo-audit "$HOME/.cargo/bin/"
+
+      - name: the checks reject a known-bad crate
+        run: .github/supply-chain/check-controls.sh
+
+      - name: cargo audit
+        run: cargo audit
+
+      # Runs even if `cargo audit` failed, so one run reports everything.
+      - name: cargo deny
+        if: success() || failure()
+        run: cargo deny check

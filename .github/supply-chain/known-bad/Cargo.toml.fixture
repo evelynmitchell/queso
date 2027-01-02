@@ -1,0 +1,14 @@
+# Deliberately bad: a GPL-licensed crate that depends on a version of `time`
+# with a published vulnerability (RUSTSEC-2020-0071). Used only by
+# ../check-controls.sh, and never built. The `.fixture` suffix keeps cargo and
+# dependency scanners from reading it as part of Queso.
+[package]
+name = "known-bad"
+version = "0.0.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[dependencies]
+time = "=0.1.43"
+
+[workspace]
